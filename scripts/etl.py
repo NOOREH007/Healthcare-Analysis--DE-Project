@@ -1,0 +1,147 @@
+# ============================================
+# Healthcare Data Engineering Project
+# ETL Pipeline Script
+# ============================================
+
+import pandas as pd
+import numpy as np
+import os
+
+# ============================================
+# STEP 1 - File Paths
+# ============================================
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RAW_DATA_PATH = os.path.join(BASE_DIR, 'data', 'raw', 'diabetic_data.csv')
+MAPPING_PATH = os.path.join(BASE_DIR, 'data', 'raw', 'IDS_mapping.csv')
+OUTPUT_PATH = os.path.join(BASE_DIR, 'Processed Data')
+
+# ============================================
+# STEP 2 - Extract (Load Raw Data)
+# ============================================
+
+print("Loading raw data...")
+df = pd.read_csv(RAW_DATA_PATH)
+mapping_df = pd.read_csv(MAPPING_PATH)
+
+print(f"Diabetic data loaded: {df.shape}")
+print(f"Mapping data loaded: {mapping_df.shape}")
+
+# ============================================
+# STEP 3 - Transform (Clean & Decode)
+# ============================================
+
+print("\nCleaning data...")
+
+# Replace '?' with NaN
+df = df.replace('?', np.nan)
+
+# Drop weight column (96.86% missing)
+df = df.drop(columns=['weight'])
+print(f"Shape after dropping weight: {df.shape}")
+
+# Build translation dictionaries from mapping file
+admission_type_map = {}
+discharge_disposition_map = {}
+admission_source_map = {}
+current_key = 'admission_type_id'
+
+for _, row in mapping_df.iterrows():
+    col_name = str(row.iloc[0]).strip()
+    description = str(row.iloc[1]).strip()
+
+    if col_name in ['discharge_disposition_id', 'admission_source_id']:
+        current_key = col_name
+    elif col_name == 'nan' or description == 'nan':
+        continue
+    elif col_name.isdigit():
+        if current_key == 'admission_type_id':
+            admission_type_map[int(col_name)] = description
+        elif current_key == 'discharge_disposition_id':
+            discharge_disposition_map[int(col_name)] = description
+        elif current_key == 'admission_source_id':
+            admission_source_map[int(col_name)] = description
+
+print(f"Admission type translations: {len(admission_type_map)}")
+print(f"Discharge disposition translations: {len(discharge_disposition_map)}")
+print(f"Admission source translations: {len(admission_source_map)}")
+
+# Convert ID columns to numeric
+df['admission_type_id'] = pd.to_numeric(df['admission_type_id'], errors='coerce')
+df['discharge_disposition_id'] = pd.to_numeric(df['discharge_disposition_id'], errors='coerce')
+df['admission_source_id'] = pd.to_numeric(df['admission_source_id'], errors='coerce')
+
+# Apply mappings
+df['admission_type_id'] = df['admission_type_id'].map(admission_type_map).fillna('Unknown')
+df['discharge_disposition_id'] = df['discharge_disposition_id'].map(discharge_disposition_map).fillna('Unknown')
+df['admission_source_id'] = df['admission_source_id'].map(admission_source_map).fillna('Unknown')
+
+# Fill remaining missing values with Unknown
+df = df.fillna('Unknown')
+
+print(f"Null values remaining: {df.isnull().sum().sum()}")
+print(f"Final shape: {df.shape}")
+
+# ============================================
+# STEP 4 - Split Into 5 Tables
+# ============================================
+
+print("\nSplitting into 5 tables...")
+
+# Table 1 - patients (one row per unique patient)
+patients_df = df[['patient_nbr', 'race', 'gender', 'age',
+                   'max_glu_serum', 'A1Cresult']].drop_duplicates(subset=['patient_nbr'])
+
+# Table 2 - encounters (one row per hospital visit)
+encounters_df = df[['encounter_id', 'patient_nbr', 'time_in_hospital',
+                     'diabetesMed', 'change', 'readmitted']]
+
+# Table 3 - admissions (administrative details)
+admissions_df = df[['encounter_id', 'admission_type_id',
+                     'discharge_disposition_id', 'admission_source_id',
+                     'payer_code', 'medical_specialty']].copy()
+admissions_df.insert(0, 'admission_id', range(1, len(admissions_df) + 1))
+
+# Table 4 - diagnoses (diagnosis codes)
+diagnoses_df = df[['encounter_id', 'diag_1', 'diag_2',
+                    'diag_3', 'number_diagnoses']].copy()
+diagnoses_df.insert(0, 'diagnosis_id', range(1, len(diagnoses_df) + 1))
+
+# Table 5 - medications (prescribed medications)
+medications_df = df[['encounter_id', 'metformin', 'insulin',
+                      'glipizide', 'glyburide',
+                      'pioglitazone', 'rosiglitazone']].copy()
+medications_df.insert(0, 'medication_id', range(1, len(medications_df) + 1))
+
+print(f"patients: {patients_df.shape}")
+print(f"encounters: {encounters_df.shape}")
+print(f"admissions: {admissions_df.shape}")
+print(f"diagnoses: {diagnoses_df.shape}")
+print(f"medications: {medications_df.shape}")
+
+# ============================================
+# STEP 5 - Load (Save to Processed Data Folder)
+# ============================================
+
+print("\nSaving processed tables...")
+
+# Create output folder if it doesn't exist
+os.makedirs(OUTPUT_PATH, exist_ok=True)
+
+# Save all 5 tables as CSV
+patients_df.to_csv(os.path.join(OUTPUT_PATH, 'patients.csv'), index=False)
+print("patients.csv saved!")
+
+encounters_df.to_csv(os.path.join(OUTPUT_PATH, 'encounters.csv'), index=False)
+print("encounters.csv saved!")
+
+admissions_df.to_csv(os.path.join(OUTPUT_PATH, 'admissions.csv'), index=False)
+print("admissions.csv saved!")
+
+diagnoses_df.to_csv(os.path.join(OUTPUT_PATH, 'diagnoses.csv'), index=False)
+print("diagnoses.csv saved!")
+
+medications_df.to_csv(os.path.join(OUTPUT_PATH, 'medications.csv'), index=False)
+print("medications.csv saved!")
+
+print("\nETL pipeline completed successfully!")
