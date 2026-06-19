@@ -145,3 +145,179 @@ medications_df.to_csv(os.path.join(OUTPUT_PATH, 'medications.csv'), index=False)
 print("medications.csv saved!")
 
 print("\nETL pipeline completed successfully!")
+
+
+# ============================================
+# STEP 6 - Load Into PostgreSQL
+# ============================================
+
+import psycopg2
+
+print("\nConnecting to PostgreSQL...")
+
+# NOTE: Update host/dbname/user below to match your own local PostgreSQL setup before running
+conn = psycopg2.connect(
+    host="localhost",
+    port="5432",
+    dbname="healthcare_db",
+    user="nivedr"
+)
+cur = conn.cursor()
+
+print("Connected successfully!")
+
+
+# ============================================
+# STEP 7 - Insert Patients
+# ============================================
+
+print("\nInserting patients...")
+
+try:
+    for _, row in patients_df.iterrows():
+        cur.execute("""
+            INSERT INTO patients
+            (patient_nbr, race, gender, age, max_glu_serum, a1cresult)
+            VALUES (%s, %s, %s, %s, %s, %s)
+        """, (
+            row['patient_nbr'], row['race'], row['gender'],
+            row['age'], row['max_glu_serum'], row['A1Cresult']
+        ))
+
+    conn.commit()
+    print("patients table loaded successfully!")
+    print("Total rows inserted:", len(patients_df))
+
+except Exception as e:
+    conn.rollback()
+    print("Error occurred:", str(e))
+
+
+# ============================================
+# STEP 8 - Insert Encounters
+# ============================================
+
+print("\nInserting encounters...")
+
+try:
+    for _, row in encounters_df.iterrows():
+        cur.execute("""
+            INSERT INTO encounters
+            (encounter_id, patient_nbr, time_in_hospital, diabetesmed, change, readmitted)
+            VALUES (%s, %s, %s, %s, %s, %s)
+        """, (
+            row['encounter_id'], row['patient_nbr'], row['time_in_hospital'],
+            row['diabetesMed'], row['change'], row['readmitted']
+        ))
+
+    conn.commit()
+    print("encounters table loaded successfully!")
+    print("Total rows inserted:", len(encounters_df))
+
+except Exception as e:
+    conn.rollback()
+    print("Error occurred:", str(e))
+
+
+# ============================================
+# STEP 9 - Insert Admissions
+# ============================================
+
+print("\nInserting admissions...")
+
+try:
+    for _, row in admissions_df.iterrows():
+        cur.execute("""
+            INSERT INTO admissions
+            (admission_id, encounter_id, admission_type_id,
+            discharge_disposition_id, admission_source_id,
+            payer_code, medical_specialty)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+        """, (
+            row['admission_id'], row['encounter_id'],
+            row['admission_type_id'], row['discharge_disposition_id'],
+            row['admission_source_id'], row['payer_code'],
+            row['medical_specialty']
+        ))
+
+    conn.commit()
+    print("admissions table loaded successfully!")
+    print("Total rows inserted:", len(admissions_df))
+
+except Exception as e:
+    conn.rollback()
+    print("Error occurred:", str(e))
+
+
+# ============================================
+# STEP 10 - Insert Diagnoses
+# ============================================
+
+print("\nInserting diagnoses...")
+
+try:
+    for _, row in diagnoses_df.iterrows():
+        cur.execute("""
+            INSERT INTO diagnoses
+            (diagnosis_id, encounter_id, diag_1, diag_2,
+            diag_3, number_diagnoses)
+            VALUES (%s, %s, %s, %s, %s, %s)
+        """, (
+            row['diagnosis_id'], row['encounter_id'],
+            row['diag_1'], row['diag_2'],
+            row['diag_3'], row['number_diagnoses']
+        ))
+
+    conn.commit()
+    print("diagnoses table loaded successfully!")
+    print("Total rows inserted:", len(diagnoses_df))
+
+except Exception as e:
+    conn.rollback()
+    print("Error occurred:", str(e))
+
+
+# ============================================
+# STEP 11 - Insert Medications
+# ============================================
+
+print("\nInserting medications...")
+
+try:
+    for _, row in medications_df.iterrows():
+        cur.execute("""
+            INSERT INTO medications
+            (medication_id, encounter_id, metformin, insulin,
+            glipizide, glyburide, pioglitazone, rosiglitazone)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+        """, (
+            row['medication_id'], row['encounter_id'],
+            row['metformin'], row['insulin'], row['glipizide'],
+            row['glyburide'], row['pioglitazone'], row['rosiglitazone']
+        ))
+
+    conn.commit()
+    print("medications table loaded successfully!")
+    print("Total rows inserted:", len(medications_df))
+
+except Exception as e:
+    conn.rollback()
+    print("Error occurred:", str(e))
+
+
+# ============================================
+# STEP 12 - Verify Row Counts and Close Connection
+# ============================================
+
+print("\n=== POSTGRESQL ROW COUNT VERIFICATION ===\n")
+
+tables = ['patients', 'encounters', 'admissions', 'diagnoses', 'medications']
+
+for table in tables:
+    cur.execute(f"SELECT COUNT(*) FROM {table}")
+    count = cur.fetchone()[0]
+    print(f"{table}: {count} rows in PostgreSQL")
+
+cur.close()
+conn.close()
+print("\nConnection closed. ETL pipeline with PostgreSQL load complete!")
