@@ -28,9 +28,9 @@ CREATE TABLE encounters (
 CREATE TABLE admissions (
     admission_id SERIAL PRIMARY KEY,
     encounter_id INT NOT NULL,
-    admission_type_id INT,
-    discharge_disposition_id INT,
-    admission_source_id INT,
+    admission_type_id VARCHAR(20),
+    discharge_disposition_id VARCHAR(110),
+    admission_source_id VARCHAR(60),
     payer_code VARCHAR(10),
     medical_specialty VARCHAR(50),
     FOREIGN KEY (encounter_id) REFERENCES encounters(encounter_id)
