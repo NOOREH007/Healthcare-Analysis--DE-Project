@@ -1,26 +1,31 @@
--- ============================================
--- Healthcare Data Engineering Project
--- Database Schema
--- ============================================
+-- Drop existing tables in reverse order
+DROP TABLE IF EXISTS medications;
+DROP TABLE IF EXISTS diagnoses;
+DROP TABLE IF EXISTS admissions;
+DROP TABLE IF EXISTS encounters;
+DROP TABLE IF EXISTS patients;
 
--- Table 1: patients
+-- Table 1: patients (added age_encoded)
 CREATE TABLE patients (
     patient_nbr INT PRIMARY KEY,
     race VARCHAR(50),
     gender VARCHAR(20),
     age VARCHAR(10),
+    age_encoded INT,
     max_glu_serum VARCHAR(20),
-    A1Cresult VARCHAR(20)
+    a1cresult VARCHAR(20)
 );
 
--- Table 2: encounters
+-- Table 2: encounters (added readmitted_binary, medication_change_flag)
 CREATE TABLE encounters (
     encounter_id INT PRIMARY KEY,
     patient_nbr INT NOT NULL,
     time_in_hospital INT,
-    diabetesMed VARCHAR(3),
+    diabetesmed VARCHAR(3),
     change VARCHAR(3),
     readmitted VARCHAR(5),
+    readmitted_binary INT,
+    medication_change_flag INT,
     FOREIGN KEY (patient_nbr) REFERENCES patients(patient_nbr)
 );
 
@@ -36,7 +41,7 @@ CREATE TABLE admissions (
     FOREIGN KEY (encounter_id) REFERENCES encounters(encounter_id)
 );
 
--- Table 4: diagnoses
+-- Table 4: diagnoses (added diagnosis_complexity)
 CREATE TABLE diagnoses (
     diagnosis_id SERIAL PRIMARY KEY,
     encounter_id INT NOT NULL,
@@ -44,6 +49,7 @@ CREATE TABLE diagnoses (
     diag_2 VARCHAR(10),
     diag_3 VARCHAR(10),
     number_diagnoses INT,
+    diagnosis_complexity VARCHAR(10),
     FOREIGN KEY (encounter_id) REFERENCES encounters(encounter_id)
 );
 
