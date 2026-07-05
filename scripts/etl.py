@@ -1,24 +1,24 @@
-# ============================================
+
 # Healthcare Data Engineering Project
 # ETL Pipeline Script
-# ============================================
+
 
 import pandas as pd
 import numpy as np
 import os
 
-# ============================================
 # STEP 1 - File Paths
-# ============================================
 
+
+# NOTE: Update BASE_DIR to match your local project folder path before running
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW_DATA_PATH = os.path.join(BASE_DIR, 'data', 'raw', 'diabetic_data.csv')
 MAPPING_PATH = os.path.join(BASE_DIR, 'data', 'raw', 'IDS_mapping.csv')
-OUTPUT_PATH = os.path.join(BASE_DIR, 'Processed Data')
+OUTPUT_PATH = os.path.join(BASE_DIR, 'data', 'processed')
 
-# ============================================
+
 # STEP 2 - Extract (Load Raw Data)
-# ============================================
+
 
 print("Loading raw data...")
 df = pd.read_csv(RAW_DATA_PATH)
@@ -27,9 +27,9 @@ mapping_df = pd.read_csv(MAPPING_PATH)
 print(f"Diabetic data loaded: {df.shape}")
 print(f"Mapping data loaded: {mapping_df.shape}")
 
-# ============================================
+
 # STEP 3 - Transform (Clean & Decode)
-# ============================================
+
 
 print("\nCleaning data...")
 
@@ -66,31 +66,31 @@ print(f"Admission type translations: {len(admission_type_map)}")
 print(f"Discharge disposition translations: {len(discharge_disposition_map)}")
 print(f"Admission source translations: {len(admission_source_map)}")
 
-# Convert ID columns to numeric
+# Convert ID columns to numeric before mapping
 df['admission_type_id'] = pd.to_numeric(df['admission_type_id'], errors='coerce')
 df['discharge_disposition_id'] = pd.to_numeric(df['discharge_disposition_id'], errors='coerce')
 df['admission_source_id'] = pd.to_numeric(df['admission_source_id'], errors='coerce')
 
-# Apply mappings
+# Apply mappings to replace integer codes with readable labels
 df['admission_type_id'] = df['admission_type_id'].map(admission_type_map).fillna('Unknown')
 df['discharge_disposition_id'] = df['discharge_disposition_id'].map(discharge_disposition_map).fillna('Unknown')
 df['admission_source_id'] = df['admission_source_id'].map(admission_source_map).fillna('Unknown')
 
-# Fill remaining missing values with Unknown
+# Fill all remaining missing values with Unknown
 df = df.fillna('Unknown')
 
 print(f"Null values remaining: {df.isnull().sum().sum()}")
 print(f"Final shape: {df.shape}")
 
-# ============================================
+
 # STEP 3B - Feature Engineering
-# ============================================
+
 
 print("\nFeature engineering...")
 
 # Feature 1 - age_encoded: convert age brackets to numerical midpoint
 age_map = {
-    '[0-10)': 5, '[10-20)': 15, '[20-30)': 25,
+    '[0-10)': 5,  '[10-20)': 15, '[20-30)': 25,
     '[30-40)': 35, '[40-50)': 45, '[50-60)': 55,
     '[60-70)': 65, '[70-80)': 75, '[80-90)': 85, '[90-100)': 95
 }
@@ -110,15 +110,15 @@ def get_complexity(n):
 
 df['diagnosis_complexity'] = df['number_diagnoses'].apply(get_complexity)
 
-# Feature 4 - medication_change_flag: 1 if medication changed, 0 otherwise
+# Feature 4 - medication_change_flag: 1 if medication changed during visit, 0 otherwise
 df['medication_change_flag'] = (df['change'] == 'Ch').astype(int)
 
 print("Feature engineering complete!")
 print(f"Shape after feature engineering: {df.shape}")
 
-# ============================================
+
 # STEP 4 - Split Into 5 Tables
-# ============================================
+
 
 print("\nSplitting into 5 tables...")
 
@@ -131,39 +131,37 @@ encounters_df = df[['encounter_id', 'patient_nbr', 'time_in_hospital',
                      'diabetesMed', 'change', 'readmitted',
                      'readmitted_binary', 'medication_change_flag']]
 
-# Table 3 - admissions (administrative details)
+# Table 3 - admissions (administrative details per encounter)
 admissions_df = df[['encounter_id', 'admission_type_id',
                      'discharge_disposition_id', 'admission_source_id',
                      'payer_code', 'medical_specialty']].copy()
 admissions_df.insert(0, 'admission_id', range(1, len(admissions_df) + 1))
 
-# Table 4 - diagnoses (diagnosis codes)
+# Table 4 - diagnoses (diagnosis codes per encounter)
 diagnoses_df = df[['encounter_id', 'diag_1', 'diag_2',
                     'diag_3', 'number_diagnoses', 'diagnosis_complexity']].copy()
 diagnoses_df.insert(0, 'diagnosis_id', range(1, len(diagnoses_df) + 1))
 
-# Table 5 - medications (prescribed medications)
+# Table 5 - medications (prescribed medications per encounter)
 medications_df = df[['encounter_id', 'metformin', 'insulin',
                       'glipizide', 'glyburide',
                       'pioglitazone', 'rosiglitazone']].copy()
 medications_df.insert(0, 'medication_id', range(1, len(medications_df) + 1))
 
-print(f"patients: {patients_df.shape}")
-print(f"encounters: {encounters_df.shape}")
-print(f"admissions: {admissions_df.shape}")
-print(f"diagnoses: {diagnoses_df.shape}")
+print(f"patients:    {patients_df.shape}")
+print(f"encounters:  {encounters_df.shape}")
+print(f"admissions:  {admissions_df.shape}")
+print(f"diagnoses:   {diagnoses_df.shape}")
 print(f"medications: {medications_df.shape}")
 
-# ============================================
-# STEP 5 - Load (Save to Processed Data Folder)
-# ============================================
+
+# STEP 5 - Save Processed Tables as CSV
+
 
 print("\nSaving processed tables...")
 
-# Create output folder if it doesn't exist
 os.makedirs(OUTPUT_PATH, exist_ok=True)
 
-# Save all 5 tables as CSV
 patients_df.to_csv(os.path.join(OUTPUT_PATH, 'patients.csv'), index=False)
 print("patients.csv saved!")
 
@@ -179,26 +177,25 @@ print("diagnoses.csv saved!")
 medications_df.to_csv(os.path.join(OUTPUT_PATH, 'medications.csv'), index=False)
 print("medications.csv saved!")
 
-print("\nETL pipeline completed successfully!")
+print("\nETL pipeline (Extract, Transform, Load to CSV) completed successfully!")
 
 
-# ============================================
-# STEP 6 - Connect and Reset Schema
-# ============================================
+# STEP 6 - Connect to PostgreSQL & Reset Schema
+
 
 import psycopg2
 
 print("\nConnecting to PostgreSQL...")
 
-# NOTE: Update host/dbname/user below to match your own local PostgreSQL setup before running
+# NOTE: Update host/dbname/user/password below to match your local PostgreSQL setup
 conn = psycopg2.connect(
     host="localhost",
     port="5432",
-    dbname="healthcare_db",
-    user="nivedr"
+    dbname="Healthcare_DB",
+    user="postgres",
+    password="1234"
 )
 cur = conn.cursor()
-
 print("Connected successfully!")
 
 print("\nResetting schema (drop and recreate tables)...")
@@ -210,12 +207,10 @@ conn.commit()
 print("Schema reset complete!")
 
 
-# ============================================
 # STEP 7 - Insert Patients
-# ============================================
+
 
 print("\nInserting patients...")
-
 try:
     for _, row in patients_df.iterrows():
         cur.execute("""
@@ -228,22 +223,18 @@ try:
             row['age'], row['age_encoded'],
             row['max_glu_serum'], row['A1Cresult']
         ))
-
     conn.commit()
     print("patients table loaded successfully!")
     print("Total rows inserted:", len(patients_df))
-
 except Exception as e:
     conn.rollback()
     print("Error occurred:", str(e))
 
 
-# ============================================
 # STEP 8 - Insert Encounters
-# ============================================
+
 
 print("\nInserting encounters...")
-
 try:
     for _, row in encounters_df.iterrows():
         cur.execute("""
@@ -257,22 +248,18 @@ try:
             row['diabetesMed'], row['change'], row['readmitted'],
             row['readmitted_binary'], row['medication_change_flag']
         ))
-
     conn.commit()
     print("encounters table loaded successfully!")
     print("Total rows inserted:", len(encounters_df))
-
 except Exception as e:
     conn.rollback()
     print("Error occurred:", str(e))
 
 
-# ============================================
 # STEP 9 - Insert Admissions
-# ============================================
+
 
 print("\nInserting admissions...")
-
 try:
     for _, row in admissions_df.iterrows():
         cur.execute("""
@@ -288,22 +275,18 @@ try:
             row['admission_source_id'], row['payer_code'],
             row['medical_specialty']
         ))
-
     conn.commit()
     print("admissions table loaded successfully!")
     print("Total rows inserted:", len(admissions_df))
-
 except Exception as e:
     conn.rollback()
     print("Error occurred:", str(e))
 
 
-# ============================================
 # STEP 10 - Insert Diagnoses
-# ============================================
+
 
 print("\nInserting diagnoses...")
-
 try:
     for _, row in diagnoses_df.iterrows():
         cur.execute("""
@@ -318,22 +301,18 @@ try:
             row['diag_3'], row['number_diagnoses'],
             row['diagnosis_complexity']
         ))
-
     conn.commit()
     print("diagnoses table loaded successfully!")
     print("Total rows inserted:", len(diagnoses_df))
-
 except Exception as e:
     conn.rollback()
     print("Error occurred:", str(e))
 
 
-# ============================================
 # STEP 11 - Insert Medications
-# ============================================
+
 
 print("\nInserting medications...")
-
 try:
     for _, row in medications_df.iterrows():
         cur.execute("""
@@ -347,24 +326,20 @@ try:
             row['metformin'], row['insulin'], row['glipizide'],
             row['glyburide'], row['pioglitazone'], row['rosiglitazone']
         ))
-
     conn.commit()
     print("medications table loaded successfully!")
     print("Total rows inserted:", len(medications_df))
-
 except Exception as e:
     conn.rollback()
     print("Error occurred:", str(e))
 
 
-# ============================================
-# STEP 12 - Verify Row Counts and Close Connection
-# ============================================
+# STEP 12 - Verify Row Counts and Close
+
 
 print("\n=== POSTGRESQL ROW COUNT VERIFICATION ===\n")
 
 tables = ['patients', 'encounters', 'admissions', 'diagnoses', 'medications']
-
 for table in tables:
     cur.execute(f"SELECT COUNT(*) FROM {table}")
     count = cur.fetchone()[0]
