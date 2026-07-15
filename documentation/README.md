@@ -17,39 +17,41 @@
 
 ## Project Summary
 
-This project builds a full ETL pipeline that takes raw hospital data from a 47-column CSV file and transforms it into a clean, normalized PostgreSQL database. The dataset contains 101,766 patient visit records from 130 US hospitals across 10 years. We split the data into 5 normalized tables, loaded them using ACID-compliant transactions, and ran 7 analytical SQL queries to extract insights on diabetic readmission patterns.
+This project builds a full ETL pipeline that takes raw hospital data from a 50-column CSV file and transforms it into a clean, normalized PostgreSQL database. The dataset contains 101,766 patient visit records from 130 US hospitals across 10 years. We split the data into 5 normalized tables, loaded them using ACID-compliant transactions, and ran 7 analytical SQL queries to extract insights on diabetic readmission patterns.
 
 ---
 
 ## Folder Structure
 
 ```
-Final_Project_Submission/
-├── Final_Report.docx
-├── data/
-│   ├── raw/
+Healthcare-Analysis--DE-Project/
+├── DE FINAL REPORT.docx
+├── Data/
+│   ├── Raw/
 │   │   ├── diabetic_data.csv
 │   │   └── IDS_mapping.csv
-│   └── processed/
+│   └── Processed Data/
 │       ├── patients.csv
 │       ├── encounters.csv
 │       ├── admissions.csv
 │       ├── diagnoses.csv
 │       └── medications.csv
-├── notebooks/
+├── Notebooks/
 │   └── Mainpipeline.ipynb
 ├── scripts/
+│   ├── etl.py
 │   └── db_schema.sql
-├── diagrams/
-│   ├── erd_model.png
+├── Diagrams/
+│   ├── ER before engineered columns.drawio.png
+│   ├── ERD WITH ENGINEERED COLUMNS.png
 │   └── architecture.png
-├── dashboards/
-│   └── dashboard.pbix
+├── Dashboard/
+│   └── DE DASHBOARD.pbix
 ├── documentation/
 │   ├── README.md
-│   └── tools_used.docx
+│   └── Tools_used.docx
 └── references/
-    └── citation_list.bib
+    └── Citation_list.bib
 ```
 
 ---
@@ -74,7 +76,7 @@ pip install pandas numpy psycopg2-binary
 Open pgAdmin or psql and run:
 
 ```sql
-CREATE DATABASE Healthcare_DB;
+CREATE DATABASE "Healthcare_DB";
 ```
 
 Then run the schema file to create all 5 tables:
@@ -85,22 +87,20 @@ psql -U postgres -d Healthcare_DB -f scripts/db_schema.sql
 
 ### Step 3 — Add the dataset
 
-Place the raw data files in the `data/raw/` folder:
+Place the raw data files in the `Data/Raw/` folder:
 
 - `diabetic_data.csv`
 - `IDS_mapping.csv`
 
 Download from: https://archive.ics.uci.edu/dataset/296/diabetes+130-us+hospitals+for+years+1999-2008
 
-### Step 4 — Update the file path
+### Step 4 — Run the notebook
 
-Open `Mainpipeline.ipynb` and find the `BASE_PATH` variable at the top of the notebook. Change it to match your local project folder:
+Open `Notebooks/Mainpipeline.ipynb` in Jupyter and run all cells from top to bottom.
 
-```python
-BASE_PATH = r'C:\Your\Local\Path\To\Healthcare-Analysis--DE-Project'
-```
+File paths are resolved automatically relative to the notebook's own location (`BASE_DIR = os.path.dirname(os.getcwd())`), so no manual path editing is needed as long as the folder structure above stays intact.
 
-Also update the PostgreSQL connection details if your password or username is different:
+Update the PostgreSQL connection details only if your local username or password differs from the default:
 
 ```python
 conn = psycopg2.connect(
@@ -111,10 +111,6 @@ conn = psycopg2.connect(
 )
 ```
 
-### Step 5 — Run the notebook
-
-Open `Mainpipeline.ipynb` in Jupyter and run all cells from top to bottom.
-
 The notebook is organized by week:
 
 | Week | Steps | What happens |
@@ -124,6 +120,16 @@ The notebook is organized by week:
 | Week 3 | Steps 10–13 | Cleaning, decoding, feature engineering, table split |
 | Week 4 | Steps 14–22 | Load all 5 tables into PostgreSQL, verify row counts |
 | Week 5 | Steps 23–30 | Run 7 analytical SQL queries |
+
+### Alternative — run the standalone script
+
+`scripts/etl.py` implements the same core ETL sequence as a single command-line script, including its own schema reset. It resolves paths relative to its own location and expects the raw files under `Data/Raw/`:
+
+```bash
+python scripts/etl.py
+```
+
+This performs the full extract–transform–load sequence in one run: cleans and engineers the data, saves the five processed CSVs, resets the PostgreSQL schema, loads all five tables, and prints row-count verification — without needing Jupyter.
 
 ---
 
@@ -182,4 +188,5 @@ Four engineered columns were added during transformation:
 
 - The pipeline uses row-by-row insertion which may take several minutes on large tables. This is intentional for clear ACID transaction control per row.
 - The admissions table required a VARCHAR size fix during loading. This is documented in Step 19 of the notebook.
-- All processed CSV files are saved to `data/processed/` after transformation in case re-loading is needed without re-running the cleaning steps.
+- Both admissions insert cells (and every insert cell in `scripts/etl.py`) use `ON CONFLICT ... DO NOTHING`, so the notebook and script can both be re-run safely against an already-populated database without needing a manual schema reset first.
+- All processed CSV files are saved to `Data/Processed Data/` after transformation in case re-loading is needed without re-running the cleaning steps.
